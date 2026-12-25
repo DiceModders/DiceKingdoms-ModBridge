@@ -140,8 +140,8 @@ dotnet build -c Release
 Copy-Item bin\Release\net6.0\MyName.MyMod.dll "$game\BepInEx\plugins" -Force
 ```
 
-Start the game. Check `BepInEx\LogOutput.log` for `Loaded plugin My Mod`. You should see the hammer button in the top bar; in a lobby the host gets a "Rules > My Mod > Meteors" row
-(ModBridge draws it, so it must be installed).
+Start the game. Check `BepInEx\LogOutput.log` for `Loaded plugin My Mod`. You should see the hammer button in the top bar; in a lobby the host gets a "Meteors" tick
+in the "Mods" list of the settings box, under "Other" (ModBridge draws it, so it must be installed; `Meteors.InSection(LobbySections.World)` moves it).
 
 ## 5. Change the game itself (Harmony)
 

@@ -20,12 +20,13 @@ public class Plugin : BasePlugin {
 		Tx.Load();   // texts.json in the game's language (ModCore)
 		var scope = UiKit.UiKit.CreateScope("DiceModders.ModBridge");
 		if (scope == null) {
-			Log.LogError("UiKit is not available; the lobby rules and civilization entries will not be shown");
+			Log.LogError("UiKit is not available; the lobby settings and civilization entries will not be shown");
 			return;
 		}
 		scope.WhenReady(s => {
 			GroupWindow.Install(s);
-			LobbyRulesScreen.Install(s);
+			PresetsWindow.Install(s);
+			LobbyPanel.Install(s);
 			CivilizationEntries.Install(s);
 			HotkeysScreen.Install(s);
 		});

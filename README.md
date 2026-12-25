@@ -13,16 +13,38 @@ The three repositories are three separate libraries:
 
 ModBridge is the only place where "data from ModCore" meets "screens from UiKit". Install it and this happens, with nothing for a mod author to call:
 
-- **Lobby rules** - every rule registered with `ModCore.Lobby.Rules` gets a row in the Settings box of the lobby screen (section "Rules", grouped per mod).
-  The host edits the rows before the match, everybody else sees the host's value read-only. A rule's `visible` callback shows or hides its row, and a mod whose rules are
-  all hidden shows no header. Rules under a heading (`ModCore.Lobby.Groups`, one per civilization or a mod's own) keep the list short: the heading's first rule, when it
-  is an on/off tick, is its switch and gets a row in the list; the other rules get rows too when there is only one, and a "<heading>: settings / Open" row that opens
-  them in their own window when there are two or more. Under the rules the section lists `ModCore.Lobby.Compatibility.Warnings` ("<name> does not have <mod>, this rule
-  will be off for everyone in the match.").
+- **Lobby settings** - one "Mods" list in the settings box of the lobby screen for everything mods let the host set, with one line per feature: its name, its
+  on/off tick when it has one, and "Open" when it has more settings. Descriptions are tooltips. The lines are grouped by meaning: World, Buildings, Extra gameplay,
+  Match, Other. The host edits before the match, everybody else sees the host's values read-only. The lines come from
+  - the headings of `ModCore.Lobby.Groups`: the heading's first rule is its tick when it is a toggle with the heading's own title; its other rules open in a window;
+  - rules without a heading: a mod's only toggle is a line of its own, more rules open in a window under the mod's name;
+  - the blocks mods add to the lobby page themselves with UiKit (`SettingsPage.Lobby`): their rows are moved into the list and keep working as before.
+
+  A rule's `visible` callback shows or hides it; a line whose rules are all hidden is hidden too. At the top the list shows `ModCore.Lobby.Compatibility.Warnings`
+  ("<name> does not have <mod>, this rule will be off for everyone in the match."). A rule another mod decides (`ILobbyRule.LockNote`, e.g. a Building Limits number
+  of a building that Technology Limits has a pair for) is shown locked with that note.
+- **Presets** - the first line of the list opens a window: save every lobby rule and the game's own match settings under a name, load or delete a saved preset,
+  copy the settings as a code (`DKP1:...`) to the clipboard and paste one back, and a tick "Restore my last settings when I host"
+  (`ModCore.Lobby.Presets`). Loading and pasting are for the host, before the match.
 - **Civilizations** - every civilization registered with `ModCore.Civilizations.Add` gets an entry in the civilization drop-down of the Rules screen (UiKit only draws the entry; ModCore owns the id, tech tree and sync).
 
 Mods that use ModCore do **not** depend on ModBridge: without it their rules still work, they just have no rows to edit them. List it as an *optional* dependency in your
 Thunderstore manifest (or required, if your mod is useless without the screens).
+
+---
+
+### Where your mod is listed
+
+A mod chooses its section; without a choice it is listed under "Other". `LobbySections` is in ModCore (`World`, `Buildings`, `Gameplay`, `Match`, `Other`).
+
+```csharp
+var heading = Core.Lobby.Groups.Get("mymod.events", "Events");
+heading.Section = LobbySections.Gameplay;                                  // a heading with its rules
+Core.Lobby.Rules.Toggle("mymod.fog", "Fog", false).InSection(LobbySections.World);   // a rule without a heading
+new SettingsBlockSpec { Page = SettingsPage.Lobby, Section = LobbySections.Match, /* ... */ };   // a UiKit block of your own
+```
+
+A rule your own window already shows is left out of the list with `rule.InOwnWindow()`.
 
 ---
 
@@ -70,10 +92,12 @@ public class MyModPlugin : BasePlugin {
 | File | Job |
 |---|---|
 | `Plugin.cs` | Entry point. `[BepInDependency]` on UiKit and ModCore so both load first; creates the UiKit scope `DiceModders.ModBridge` and calls the two installers from `scope.WhenReady`. |
-| `LobbyRulesScreen.cs` | Adds a "Rules" block (`SettingsPage.Lobby`, order 1000) with `scope.Native.Settings.AddBlock` once the first rule exists. Builds one toggle or slider per rule from `ModCore.Lobby.Rules.All`, grouped per mod; pushes `SetEnabled(rule.Editable)`, `SetVisible(rule.Visible)`, values and the live warnings through the row handles. |
+| `LobbyPanel.cs` | The "Mods" list: collects the lines from `ModCore.Lobby.Groups`, `ModCore.Lobby.Rules` and the lobby blocks of other mods (`Settings.Gather`), sorts them into sections and draws them as a compact block; pushes values, `Editable`, `Visible`, tooltips and the warnings through the row handles. |
+| `GroupWindow.cs` | The window behind "Open": ticks, drop-downs and numbers of one heading or mod, each with its description. |
+| `PresetsWindow.cs` | The Presets window. |
 | `CivilizationEntries.cs` | Mirrors `ModCore.Civilizations.All / Added / Removed` into `scope.Native.Rules.AddCivilization(id, name)` (and disposes the handle on `Remove`). |
 
-Both files are short on purpose: the logic lives in the libraries, ModBridge only wires them together. UiKit is event-driven: ModBridge subscribes to ModCore's events
+The files are short on purpose: the logic lives in the libraries, ModBridge only wires them together. UiKit is event-driven: ModBridge subscribes to ModCore's events
 (`Lobby.Changed`, `Match.Started`, `Match.Ended`, `Rules.Registered`, per-rule changes, `Civilizations.Added/Removed`) and pushes the new state into the handles, so the rows follow the lobby live
 (host changes a rule, a member joins, the match starts and the rows turn read-only). Nothing is polled.
 
@@ -107,8 +131,9 @@ Copy-Item bin\Release\net6.0\DiceModders.ModBridge.dll "$game\BepInEx\plugins" -
 | Symptom | Cause / fix |
 |---|---|
 | Build: `Could not find DiceModders.UiKit` | Build UiKit and ModCore first (Release), or fix the `HintPath`s. |
-| Lobby has no "Rules" block | No mod registered a rule yet (the block appears with the first rule), or UiKit / ModCore is missing from `plugins`. |
-| Rule rows are greyed out | You are not the host, or the match is running. |
+| The lobby's settings have no "Mods" list | UiKit or ModCore is missing from `plugins`. |
+| Ticks are greyed out | You are not the host, or the match is running. |
+| "Open" is greyed out | The feature has nothing to set right now (usually: switch it on first). |
 | A civilization is missing in the Rules drop-down | The mod did not call `ModCore.Civilizations.Add`, or UiKit has not yet seen the Rules screen (the entry attaches itself when the screen appears). |
 
 Logs: `BepInEx\LogOutput.log`, lines tagged `[ModBridge]`, `[UiKit]` and `[ModCore]`.
